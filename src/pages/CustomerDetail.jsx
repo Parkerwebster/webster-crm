@@ -79,6 +79,7 @@ export default function CustomerDetail() {
   const [editingInfo, setEditingInfo] = useState(false)
   const [infoForm, setInfoForm] = useState(null)
   const [sendingInvoiceId, setSendingInvoiceId] = useState(null)
+  const [sendingReceiptId, setSendingReceiptId] = useState(null)
   const [activeTab, setActiveTab] = useState('overview')
   const [statusEvents, setStatusEvents] = useState([])
 
@@ -280,6 +281,33 @@ export default function CustomerDetail() {
       stripe_payment_link_id: data.payment_link_id,
       stripe_payment_link_url: data.payment_link_url,
       invoice_sent_at: new Date().toISOString(),
+    }).eq('id', job.id)
+    loadData()
+  }
+
+  async function sendReceipt(job) {
+    if (!customer.email) {
+      alert('This customer has no email on file. Add one before sending a receipt.')
+      return
+    }
+    setSendingReceiptId(job.id)
+    const { data, error } = await supabase.functions.invoke('send-receipt', {
+      body: {
+        job_id: job.id,
+        customer_name: customer.name,
+        customer_email: customer.email,
+        service_type: job.service_type,
+        price: job.price,
+        paid_at: job.paid_at,
+      },
+    })
+    setSendingReceiptId(null)
+    if (error || !data?.ok) {
+      alert('Failed to send receipt. Check that the customer has an email, then try again.')
+      return
+    }
+    await supabase.from('jobs').update({
+      receipt_sent_at: new Date().toISOString(),
     }).eq('id', job.id)
     loadData()
   }
@@ -655,7 +683,11 @@ export default function CustomerDetail() {
                     <button className="btn-secondary" onClick={() => startEdit(job)}>Edit</button>
                     <button className="btn-secondary" onClick={() => sendQuote(job)}>Send Quote</button>
                     {job.price != null && (
-                      job.stripe_payment_link_url ? (
+                      job.status === 'paid' ? (
+                        <button className="btn-secondary" disabled={sendingReceiptId === job.id} onClick={() => sendReceipt(job)}>
+                          {sendingReceiptId === job.id ? 'Sending...' : job.receipt_sent_at ? 'Resend Receipt' : 'Send Receipt'}
+                        </button>
+                      ) : job.stripe_payment_link_url ? (
                         <>
                           <button className="btn-secondary" disabled={sendingInvoiceId === job.id} onClick={() => sendInvoice(job)}>
                             {sendingInvoiceId === job.id ? 'Sending...' : 'Resend Invoice'}
